@@ -1,8 +1,11 @@
 package ws
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
+
+	"collab-engine/internal/protocol"
 
 	"github.com/gorilla/websocket"
 )
@@ -25,12 +28,26 @@ func (c *Client) ReadPump() {
 		c.conn.Close()
 	}()
 	for {
-		_, message, err := c.conn.ReadMessage()
+		_, rawMessage, err := c.conn.ReadMessage()
 		if err != nil {
 			log.Printf("error: %v", err)
 			break
 		}
-		c.hub.Broadcast <- message
+		var msg protocol.Message
+		if err := json.Unmarshal(rawMessage, &msg); err != nil {
+			log.Printf("Invalid message format: %v", err)
+			continue
+		}
+
+		if msg.Event != "" {
+			var op protocol.Operation
+			if err := json.Unmarshal(msg.Data, &op); err != nil {
+				log.Printf("Skip broadcast: Data format error pada event %s: %v", msg.Event, err)
+				continue
+			}
+			c.hub.Broadcast <- rawMessage
+		}
+
 	}
 }
 
